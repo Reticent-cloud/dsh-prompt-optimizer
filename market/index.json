@@ -1,0 +1,56 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Prompt optimizer plugins",
+    "zh": "提示词优化插件"
+  },
+  "description": {
+    "en": "Prompt optimizer for DeepSeek Harness, distributed from a public Git repository.",
+    "zh": "DeepSeek Harness 提示词优化插件，通过公开 Git 仓库分发。"
+  },
+  "metadata": {},
+  "plugins": [
+    {
+      "name": "dsh-prompt-optimizer",
+      "title": {
+        "en": "Prompt optimizer",
+        "zh": "提示词优化"
+      },
+      "description": {
+        "en": "Adds a sparkle button at the bottom right of the composer that rewrites your draft into a clearer prompt, with an editable prompt template.",
+        "zh": "对话框右下角的星芒按钮，一键把草稿改写成更清晰的提示词，提示词正文可在设置页自定义。"
+      },
+      "icon": "icon.svg",
+      "author": "缄默",
+      "homepage": "https://github.com/Reticent-cloud/dsh-prompt-optimizer",
+      "repository": {
+        "url": "https://github.com/Reticent-cloud/dsh-prompt-optimizer"
+      },
+      "metadata": {
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "prompt",
+          "optimizer",
+          "composer"
+        ],
+        "labels": [],
+        "sortKeys": {}
+      },
+      "versions": [
+        {
+          "version": "0.2.0",
+          "publishTimestamp": 1796023237,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Reticent-cloud/dsh-prompt-optimizer.git",
+            "commit": "97e92ce2635baf9c2e71da8fd6d54f725a73b486"
+          },
+          "engines": {
+            "dsh": "^0.2.0-rc.2 || ^0.2.1-rc.3 || ^0.2.2-rc.1"
+          }
+        }
+      ]
+    }
+  ]
+}
