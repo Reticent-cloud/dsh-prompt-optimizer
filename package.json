@@ -1,0 +1,49 @@
+{
+  "name": "dsh-prompt-optimizer",
+  "version": "0.2.0",
+  "private": false,
+  "description": "在对话框右下角加一个星芒按钮，用模型把草稿改写成更清晰、可执行的提示词；提示词正文可在设置页自定义。",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "prompt",
+    "optimizer",
+    "composer"
+  ],
+  "engines": {
+    "dsh": "^0.2.0-rc.2 || ^0.2.1-rc.3 || ^0.2.2-rc.1"
+  },
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "icon": "icon.svg",
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "license": "MIT"
+}

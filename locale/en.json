@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Prompt optimizer",
+    "description": "Adds a sparkle button at the bottom right of the composer that rewrites your draft into a clearer, more actionable prompt."
+  }
+}
