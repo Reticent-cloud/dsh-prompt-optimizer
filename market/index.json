@@ -39,12 +39,12 @@
       },
       "versions": [
         {
-          "version": "0.3.0",
-          "publishTimestamp": 1797836954,
+          "version": "0.3.1",
+          "publishTimestamp": 1797837503,
           "source": {
             "type": "git",
             "url": "https://github.com/Reticent-cloud/dsh-prompt-optimizer.git",
-            "commit": "63e2ef7a301d4024cc20c17bc4edc0e14c69aeea"
+            "commit": "950f354f42b8e3cbe121239b4373cac3f6c8b0d0"
           },
           "engines": {
             "dsh": "^0.3.0-rc.4"
