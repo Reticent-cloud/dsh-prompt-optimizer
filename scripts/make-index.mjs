@@ -49,8 +49,8 @@ const index = {
   format: 1,
   title: { en: 'Prompt optimizer plugins', zh: '提示词优化插件' },
   description: {
-    en: 'Prompt optimizer for DeepSeek Harness, distributed from a public Git repository.',
-    zh: 'DeepSeek Harness 提示词优化插件，通过公开 Git 仓库分发。',
+    en: 'Prompt optimizer for DeepSeek Harness: turns casual drafts into rigorous, executable prompts, with background tasks and editable templates.',
+    zh: 'DeepSeek Harness 提示词优化插件：把口语化草稿改写成严谨、可执行的提示词，支持后台任务与自定义。',
   },
   metadata: {},
   plugins: [
@@ -58,8 +58,8 @@ const index = {
       name: pkg.name,
       title: { en: 'Prompt optimizer', zh: '提示词优化' },
       description: {
-        en: 'Adds a sparkle button at the bottom right of the composer that rewrites your draft into a clearer prompt, with an editable prompt template.',
-        zh: '对话框右下角的星芒按钮，一键把草稿改写成更清晰的提示词，提示词正文可在设置页自定义。',
+          en: 'A sparkle button at the composer bottom-right rewrites casual drafts into rigorous, clearly structured prompts that survive switching conversations, with an editable prompt template.',
+          zh: '对话框右下角的星芒按钮，把口语化草稿改写成严谨、清晰、可验收的提示词；支持后台运行、切换会话自动恢复与自定义提示词。',
       },
       icon: 'icon.svg',
       author,

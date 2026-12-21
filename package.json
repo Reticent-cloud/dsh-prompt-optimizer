@@ -1,8 +1,8 @@
 {
   "name": "dsh-prompt-optimizer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": false,
-  "description": "在对话框右下角加一个星芒按钮，用模型把草稿改写成更清晰、可执行的提示词；提示词正文可在设置页自定义。",
+  "description": "在对话框右下角加一个星芒按钮，用模型把口语化草稿改写成严谨、清晰、可执行的提示词；支持后台运行、切换会话自动恢复与自定义提示词。",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -11,7 +11,7 @@
     "composer"
   ],
   "engines": {
-    "dsh": "^0.2.0-rc.2 || ^0.2.1-rc.3 || ^0.2.2-rc.1"
+    "dsh": "^0.3.0-rc.4"
   },
   "type": "module",
   "main": "index.js",

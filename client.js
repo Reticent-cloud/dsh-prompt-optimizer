@@ -18,7 +18,8 @@ window.__ModuleLoader__.load({
     const NS = 'dsh-prompt-optimizer';
     const API = '/dsh-prompt-optimizer';
     const ROUTE = `${API}/optimize`;
-    const CLIENT_TIMEOUT_MS = 60000;
+    const POLL_INTERVAL_MS = 600;
+    const POLL_DEADLINE_MS = 75000;
     const DEFAULT_LIMIT = 2000;
 
     const EN = {
@@ -26,12 +27,15 @@ window.__ModuleLoader__.load({
       'action.busy': 'Optimizing…',
       'action.empty': 'Write something first, then optimize',
       'notice.done': 'Prompt optimized',
+      'notice.discarded': 'Optimization finished, but the draft changed, so it was not replaced',
       'error.empty': 'Write something first, then optimize',
       'error.tooLong': 'Too long (max 8000 characters)',
       'error.noLlm': 'The model stream is unavailable',
       'error.noModel': 'No conversation model is available',
       'error.noText': 'The model returned nothing, please retry',
       'error.timeout': 'Optimization timed out, please retry',
+      'error.network': 'Network error while optimizing, please retry',
+      'error.taskExpired': 'Optimization task expired, please retry',
       'error.failed': 'Optimization failed',
       'settings.title': 'Prompt optimizer',
       'settings.intro':
@@ -60,12 +64,15 @@ window.__ModuleLoader__.load({
       'action.busy': '正在优化…',
       'action.empty': '先输入内容，再优化提示词',
       'notice.done': '已替换为优化后的提示词',
+      'notice.discarded': '优化已完成，但草稿已被修改，未覆盖当前内容',
       'error.empty': '先输入内容，再优化提示词',
       'error.tooLong': '内容太长（上限 8000 字），请分段优化',
       'error.noLlm': '模型的流式接口不可用',
       'error.noModel': '当前没有可用的对话模型',
       'error.noText': '模型没有返回内容，请重试',
       'error.timeout': '优化超时，请重试',
+      'error.network': '优化过程中网络异常，请重试',
+      'error.taskExpired': '优化任务已失效，请重试',
       'error.failed': '优化失败',
       'settings.title': '提示词优化',
       'settings.intro':
@@ -96,6 +103,8 @@ window.__ModuleLoader__.load({
       'no-model': 'error.noModel',
       'no-text': 'error.noText',
       timeout: 'error.timeout',
+      network: 'error.network',
+      'task-not-found': 'error.taskExpired',
     };
 
     const CSS = [
@@ -158,24 +167,111 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function OptimizeButton(props) {
-      const { t, useInput, inputActions } = props;
-      const draft = useInput((state) => state.draft);
-      const busy = useRef(false);
-      const [pending, setPending] = useState(false);
-      const [notice, setNotice] = useState(null);
-      const alive = useRef(true);
-      const noticeTimer = useRef(null);
-      const request = useRef(null);
+    /**
+     * 每个会话最近一次优化任务。任务轮询放在模块级而不是组件 effect 里，
+     * 所以切换会话、输入框卸载时既不会中止宿主任务，也不会丢掉结果；切回来会自动恢复。
+     */
+    const sessionJobs = new Map();
 
-      useEffect(() => {
-        alive.current = true;
-        return () => {
-          alive.current = false;
-          if (noticeTimer.current !== null) clearTimeout(noticeTimer.current);
-          request.current?.abort();
-        };
-      }, []);
+    function notifyJob(job) {
+      job.listeners.forEach((listener) => {
+        try {
+          listener();
+        } catch (error) {
+          console.warn('dsh-prompt-optimizer: job listener failed', error);
+        }
+      });
+    }
+
+    function sleep(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    function failureMessage(t, data) {
+      const key = data?.code === undefined ? undefined : ERROR_KEYS[data.code];
+      const translated = key === undefined ? key : t(key);
+      if (translated !== undefined && translated !== key) return translated;
+      return typeof data?.message === 'string' && data.message !== ''
+        ? data.message
+        : t('error.failed');
+    }
+
+    async function pumpJob(job) {
+      const deadline = Date.now() + POLL_DEADLINE_MS;
+      try {
+        const started = await fetch(ROUTE, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ text: job.text, background: true }),
+        });
+        const data = await started.json().catch(() => null);
+        if (!started.ok || data?.ok !== true || typeof data.taskId !== 'string') {
+          job.state = 'error';
+          job.code = data?.code;
+          job.message = data?.message || `HTTP ${started.status}`;
+          notifyJob(job);
+          return;
+        }
+        job.taskId = data.taskId;
+        while (job.state === 'running') {
+          if (Date.now() > deadline) {
+            job.state = 'error';
+            job.code = 'timeout';
+            notifyJob(job);
+            return;
+          }
+          await sleep(POLL_INTERVAL_MS);
+          if (job.state !== 'running') return;
+          const response = await fetch(
+            `${ROUTE}/status?taskId=${encodeURIComponent(job.taskId)}`,
+          );
+          const status = await response.json().catch(() => null);
+          if (!response.ok || status?.ok !== true) {
+            job.state = 'error';
+            job.code = status?.code;
+            job.message = status?.message || `HTTP ${response.status}`;
+            notifyJob(job);
+            return;
+          }
+          if (status.state === 'running') continue;
+          if (status.state === 'done' && typeof status.text === 'string' && status.text.trim() !== '') {
+            job.state = 'done';
+            job.result = status.text;
+            notifyJob(job);
+            return;
+          }
+          job.state = 'error';
+          job.code = status.code ?? (status.state === 'done' ? 'no-text' : undefined);
+          job.message = status.message;
+          notifyJob(job);
+          return;
+        }
+      } catch (error) {
+        if (job.state === 'running') {
+          job.state = 'error';
+          job.code = 'network';
+          job.message = error instanceof Error ? error.message : String(error);
+          notifyJob(job);
+        }
+      }
+    }
+
+    function OptimizeButton(props) {
+      const { t, useInput, inputActions, sessionId } = props;
+      const draft = useInput((state) => state.draft);
+      const sid = typeof sessionId === 'string' && sessionId !== '' ? sessionId : '__default__';
+      const [notice, setNotice] = useState(null);
+      const [, setTick] = useState(0);
+      const alive = useRef(true);
+      const draftRef = useRef(draft);
+      draftRef.current = draft;
+      const actionsRef = useRef(inputActions);
+      actionsRef.current = inputActions;
+      const noticeTimer = useRef(null);
+      const rerender = useCallback(() => setTick((value) => value + 1), []);
+
+      const job = sessionJobs.get(sid);
+      const pending = job !== undefined && job.state === 'running';
 
       const flash = useCallback((next) => {
         setNotice(next);
@@ -185,57 +281,60 @@ window.__ModuleLoader__.load({
         }, next.kind === 'error' ? 5000 : 2200);
       }, []);
 
-      const run = useCallback(async () => {
-        const text = typeof draft === 'string' ? draft.trim() : '';
-        if (text === '' || busy.current) return;
+      useEffect(() => {
+        alive.current = true;
+        const current = sessionJobs.get(sid);
+        if (current !== undefined) current.listeners.add(rerender);
+        return () => {
+          alive.current = false;
+          if (noticeTimer.current !== null) clearTimeout(noticeTimer.current);
+          const record = sessionJobs.get(sid);
+          if (record !== undefined) record.listeners.delete(rerender);
+        };
+      }, [sid, rerender]);
 
-        busy.current = true;
-        setPending(true);
-        setNotice(null);
-
-        const controller = new AbortController();
-        request.current = controller;
-        const timer = setTimeout(() => controller.abort(), CLIENT_TIMEOUT_MS);
-
-        try {
-          const response = await fetch(ROUTE, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ text }),
-            signal: controller.signal,
-          });
-          const data = await response.json().catch(() => null);
-          if (!response.ok || data?.ok !== true) {
-            const key = data?.code === undefined ? undefined : ERROR_KEYS[data.code];
-            const translated = key === undefined ? key : t(key);
-            const message =
-              translated !== undefined && translated !== key
-                ? translated
-                : data?.message || t('error.failed');
-            throw new Error(message);
+      // 任务有结果（或切回该会话时发现已结束）就落到输入框；草稿已被改动则绝不覆盖。
+      useEffect(() => {
+        const record = sessionJobs.get(sid);
+        if (record === undefined) return;
+        if (record.state === 'done' && !record.applied) {
+          record.applied = true;
+          if (draftRef.current === record.sourceDraft) {
+            actionsRef.current.setDraft(record.result);
+            flash({ kind: 'ok', text: t('notice.done') });
+          } else {
+            flash({ kind: 'error', text: t('notice.discarded') });
           }
-          if (typeof data.text !== 'string' || data.text.trim() === '') {
-            throw new Error(t('error.noText'));
-          }
-          if (!alive.current) return;
-          inputActions.setDraft(data.text);
-          flash({ kind: 'ok', text: t('notice.done') });
-        } catch (error) {
-          if (!alive.current) return;
-          const message =
-            error instanceof Error && error.name === 'AbortError'
-              ? t('error.timeout')
-              : error instanceof Error
-                ? error.message
-                : t('error.failed');
-          flash({ kind: 'error', text: message });
-        } finally {
-          clearTimeout(timer);
-          request.current = null;
-          busy.current = false;
-          if (alive.current) setPending(false);
+        } else if (record.state === 'error' && !record.reported) {
+          record.reported = true;
+          flash({ kind: 'error', text: failureMessage(t, record) });
         }
-      }, [draft, flash, inputActions, t]);
+      });
+
+      const run = useCallback(() => {
+        const raw = typeof draft === 'string' ? draft : '';
+        const text = raw.trim();
+        if (text === '') return;
+        const existing = sessionJobs.get(sid);
+        if (existing !== undefined && existing.state === 'running') return;
+        setNotice(null);
+        const record = {
+          sessionId: sid,
+          text,
+          sourceDraft: raw,
+          state: 'running',
+          result: '',
+          code: undefined,
+          message: undefined,
+          applied: false,
+          reported: false,
+          taskId: '',
+          listeners: new Set([rerender]),
+        };
+        sessionJobs.set(sid, record);
+        rerender();
+        void pumpJob(record);
+      }, [draft, rerender, sid]);
 
       const empty = typeof draft !== 'string' || draft.trim() === '';
       const label = pending ? t('action.busy') : empty ? t('action.empty') : t('action.optimize');

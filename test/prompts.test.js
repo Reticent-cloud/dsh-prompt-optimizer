@@ -8,7 +8,9 @@ import {
   MAX_PROMPT_CHARS,
   PROMPT_DEFINITIONS,
   buildPrompt,
+  cleanOutput,
   configFilePath,
+  createJobManager,
   emptyConfig,
   findPromptDefinition,
   isPromptCustom,
@@ -129,15 +131,76 @@ test('模板替换：草稿里的 $& 等字符不会被当成替换模式', () =
   assert.ok(filled.includes('$&'), '美元符号原样保留');
 });
 
-test('默认值：仍是改动前的提示词正文，并保留 {{user_input}} 占位符', () => {
+test('默认值：口语化→严谨的新版提示词，长度不超上限并保留占位符', () => {
   assert.equal(PROMPT_DEFINITIONS.length, 1, '当前插件只有一条交给模型的提示词');
-  assert.ok(optimize.defaultText.includes('你是提示词工程师'));
+  assert.ok(optimize.defaultText.includes('提示词工程师'));
   assert.ok(optimize.defaultText.includes('{{user_input}}'));
-  assert.ok(optimize.defaultText.includes('【原始需求】'));
+  assert.ok(optimize.defaultText.includes('【原始草稿】'));
+  assert.ok(optimize.defaultText.includes('去口语化'));
+  assert.ok(optimize.defaultText.includes('意图保真'));
+  assert.ok(optimize.defaultText.includes('验收标准'));
+  assert.ok(optimize.defaultText.length <= MAX_PROMPT_CHARS, '默认值必须能原样保存/显示');
 
   const filled = buildPrompt(optimize.defaultText, '把按钮改成蓝色');
   assert.ok(filled.includes('把按钮改成蓝色'));
   assert.equal(filled.includes('{{user_input}}'), false);
+});
+
+test('输出清理：剥掉整段围栏、开场标签与成对引号，保留正文内部代码块', () => {
+  assert.equal(cleanOutput('```markdown\n## 目标\n内容\n```'), '## 目标\n内容');
+  assert.equal(cleanOutput('优化后的提示词：\n## 目标\n内容'), '## 目标\n内容');
+  assert.equal(cleanOutput('**Rewritten prompt**:\nDo it.'), 'Do it.');
+  assert.equal(cleanOutput('“## 目标\n内容”'), '## 目标\n内容');
+  const withInner = '## 示例\n```js\nconsole.log(1)\n```';
+  assert.equal(cleanOutput(withInner), withInner, '正文内部代码块不能被破坏');
+  assert.equal(cleanOutput('```text\n“提示词正文”\n```'), '提示词正文');
+});
+
+test('后台任务：启动后立即返回 taskId，轮询得到完成结果', async () => {
+  let finish;
+  const manager = createJobManager();
+  const taskId = manager.start(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  assert.match(taskId, /^opt-/);
+  assert.deepEqual(manager.snapshot(taskId), { ok: true, taskId, state: 'running' });
+  await new Promise((resolve) => setImmediate(resolve));
+  finish({ ok: true, text: '优化结果' });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(manager.snapshot(taskId), {
+    ok: true,
+    taskId,
+    state: 'done',
+    text: '优化结果',
+  });
+});
+
+test('后台任务：失败结果、多任务互不影响、未知任务与过期清理', async () => {
+  let clock = 1000;
+  const manager = createJobManager({ ttlMs: 100, now: () => clock });
+  const okId = manager.start(() => Promise.resolve({ ok: true, text: 'A' }));
+  const failId = manager.start(() => Promise.resolve({ ok: false, code: 'timeout', message: 'slow' }));
+  const throwId = manager.start(() => Promise.reject(new Error('boom')));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(manager.snapshot(okId).text, 'A');
+  assert.deepEqual(manager.snapshot(failId), {
+    ok: true,
+    taskId: failId,
+    state: 'error',
+    code: 'timeout',
+    message: 'slow',
+  });
+  const thrown = manager.snapshot(throwId);
+  assert.equal(thrown.state, 'error');
+  assert.equal(thrown.code, 'llm-failed');
+  assert.equal(thrown.message, 'boom');
+  assert.equal(manager.snapshot('nope'), null);
+  assert.notEqual(okId, failId);
+  clock += 101;
+  assert.equal(manager.snapshot(okId), null, '超过保留时间的结果会被清理');
 });
 
 test('配置文件默认落在 DSH home 下，且可通过环境变量覆盖', () => {
