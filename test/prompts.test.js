@@ -131,14 +131,17 @@ test('模板替换：草稿里的 $& 等字符不会被当成替换模式', () =
   assert.ok(filled.includes('$&'), '美元符号原样保留');
 });
 
-test('默认值：口语化→严谨的新版提示词，长度不超上限并保留占位符', () => {
+test('默认值：自然段式的 WorkBuddy 风格提示词，长度不超上限并保留占位符', () => {
   assert.equal(PROMPT_DEFINITIONS.length, 1, '当前插件只有一条交给模型的提示词');
-  assert.ok(optimize.defaultText.includes('提示词工程师'));
+  assert.ok(optimize.defaultText.includes('提示词编辑'));
   assert.ok(optimize.defaultText.includes('{{user_input}}'));
   assert.ok(optimize.defaultText.includes('【原始草稿】'));
-  assert.ok(optimize.defaultText.includes('去口语化'));
-  assert.ok(optimize.defaultText.includes('意图保真'));
-  assert.ok(optimize.defaultText.includes('验收标准'));
+  assert.ok(optimize.defaultText.includes('自然、连贯的一段话'));
+  assert.ok(optimize.defaultText.includes('不要使用 Markdown 标题'));
+  assert.ok(optimize.defaultText.includes('点名要用的工具必须保留'));
+  assert.ok(optimize.defaultText.includes('【风格示例】'));
+  assert.ok(optimize.defaultText.includes('brainstorm 插件'));
+  assert.ok(optimize.defaultText.includes('《骑马与砍杀2》'));
   assert.ok(optimize.defaultText.length <= MAX_PROMPT_CHARS, '默认值必须能原样保存/显示');
 
   const filled = buildPrompt(optimize.defaultText, '把按钮改成蓝色');
